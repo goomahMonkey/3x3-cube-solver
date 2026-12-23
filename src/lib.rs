@@ -350,185 +350,202 @@ pub mod cube {
     }
 
     pub mod phases {
-        use crate::cube::moves::{Face, Move};
-        use crate::cube::phases::{phase_1::Phase1, phase_2::Phase2};
-        use std::collections::HashSet;
+        pub mod search {
+            use std::collections::HashSet;
+            use crate::cube::{
+                Cube,
+                moves::{Face, Move},
+                phases::{
+                    phase_1::Phase1,
+                    phase_2::Phase2,
+                },
+            };
 
-        pub fn find_solution(cube: crate::cube::Cube) -> Vec<Move> {
-            let mut phase_1_cube = Phase1::from(&cube);
-            let mut threshold = phase_1_cube.heuristic();
-            let mut path: Vec<Move> = Vec::new();
-            let mut banned = HashSet::new();
-            loop {
-                let mut min_exceeded = u8::MAX;
-                if search_phase_1(
-                    &mut phase_1_cube,
-                    0,
-                    23,
-                    threshold,
-                    &mut min_exceeded,
-                    &mut path,
-                    None,
-                    None,
-                    &cube,
-                    23,
-                    &mut banned,
-                ) {
-                    return path;
-                } else if min_exceeded == u8::MAX {
-                    unreachable!("Unable to get cube into domino reduction")
-                } else {
-                    threshold = min_exceeded;
-                    path.clear();
-                    phase_1_cube = Phase1::from(&cube);
+            pub fn find_solution(cube: Cube) -> Vec<Move> {
+                let mut phase_1_cube = Phase1::from(&cube);
+                let mut search = Phase1Search {
+                    max_depth: 23,
+                    threshold: phase_1_cube.heuristic(),
+                    min_exceeded: u8::MAX,
+                    path: &mut Vec::new(),
+                    original_cube: &cube,
+                    max_moves: 23,
+                    banned: &mut HashSet::new(),
+                };
+                loop {
+                    search.min_exceeded = u8::MAX;
+                    if search_phase_1(
+                        &mut phase_1_cube,
+                        0,
+                        None,
+                        None,
+                        &mut search,
+                    ) {
+                        return search.path.clone();
+                    } else if search.min_exceeded == u8::MAX {
+                        unreachable!("Unable to get cube into domino reduction")
+                    } else {
+                        search.threshold = search.min_exceeded;
+                        search.path.clear();
+                        phase_1_cube = Phase1::from(&cube);
+                    }
                 }
             }
-        }
 
-        fn search_phase_1(
-            state: &mut Phase1,
-            depth: u8,
-            max_depth: u8,
-            threshold: u8,
-            min_exceeded: &mut u8,
-            path: &mut Vec<Move>,
-            previous_face: Option<Face>,
-            previous_previous_face: Option<Face>,
-            original_cube: &super::Cube,
-            max_moves: u8,
-            banned: &mut HashSet<Phase2>,
-        ) -> bool {
-            if depth == max_depth && !state.is_goal() {
-                return false;
-            }
-            let f = depth + state.heuristic();
-            if f > threshold {
-                *min_exceeded = (*min_exceeded).min(f);
-                return false;
-            }
-            if state.is_goal() {
-                let mut candidate = original_cube.clone();
-                for mv in path.iter() {
-                    candidate.turn(*mv)
-                }
-                let mut phase_2_cube = Phase2::from(&candidate);
-                if banned.contains(&phase_2_cube) {
+            fn search_phase_1(
+                state: &mut Phase1,
+                depth: u8,
+                previous_face: Option<Face>,
+                previous_previous_face: Option<Face>,
+                search: &mut Phase1Search
+            ) -> bool {
+                if depth == search.max_depth && !state.is_goal() {
                     return false;
                 }
-                let remaining_moves = max_moves - depth;
-                if let Some(solution) = ida_star_phase_2(&mut phase_2_cube, remaining_moves) {
-                    path.extend(solution);
-                    return true;
+                let f = depth + state.heuristic();
+                if f > search.threshold {
+                    search.min_exceeded = search.min_exceeded.min(f);
+                    return false;
                 }
+                if state.is_goal() {
+                    let mut candidate = search.original_cube.clone();
+                    for mv in search.path.iter() {
+                        candidate.turn(*mv)
+                    }
+                    let mut phase_2_cube = Phase2::from(&candidate);
+                    if search.banned.contains(&phase_2_cube) {
+                        return false;
+                    }
+                    let remaining_moves = search.max_moves - depth;
+                    if let Some(solution) = ida_star_phase_2(&mut phase_2_cube, remaining_moves) {
+                        search.path.extend(solution);
+                        return true;
+                    }
 
-                banned.insert(Phase2::from(&candidate));
-                return false;
-            }
-            for current_move in Phase1::MOVES.iter() {
-                if previous_face == Some(current_move.face())
-                    || previous_face == Some(current_move.face().inverse())
+                    search.banned.insert(Phase2::from(&candidate));
+                }
+                for current_move in Phase1::MOVES.iter() {
+                    if previous_face == Some(current_move.face())
+                        || previous_face == Some(current_move.face().inverse())
                         && previous_previous_face == Some(current_move.face())
-                {
-                    continue;
-                }
-                state.turn(*current_move);
-                path.push(*current_move);
-                if search_phase_1(
-                    state,
-                    depth + 1,
-                    max_depth,
-                    threshold,
-                    min_exceeded,
-                    path,
-                    Option::from(current_move.face()),
-                    if let Some(face) = previous_face.clone() {
-                        Some(face)
+                    {
+                        continue;
+                    }
+                    state.turn(*current_move);
+                    search.path.push(*current_move);
+                    if search_phase_1(
+                        state,
+                        depth + 1,
+                        Some(current_move.face()),
+                        previous_face,
+                        search,
+                    ) {
+                        return true;
                     } else {
-                        None
-                    },
-                    original_cube,
-                    max_moves,
-                    banned,
-                ) {
-                    return true;
-                } else {
-                    path.pop();
-                    state.turn(current_move.inverse())
+                        search.path.pop();
+                        state.turn(current_move.inverse())
+                    }
                 }
+                false
             }
-            false
-        }
 
-        fn ida_star_phase_2(state: &mut Phase2, max_depth: u8) -> Option<Vec<Move>> {
-            let mut threshold = state.heuristic();
-            let mut path: Vec<Move> = Vec::new();
-            loop {
-                let mut min_exceeded = u8::MAX;
-                if search_phase_2(
-                    state,
-                    0,
+            fn ida_star_phase_2(state: &mut Phase2, max_depth: u8) -> Option<Vec<Move>> {
+                let mut search = Phase2Search {
                     max_depth,
-                    threshold,
-                    &mut min_exceeded,
-                    &mut path,
-                    None,
-                ) {
-                    return Some(path);
-                } else if min_exceeded == u8::MAX || min_exceeded > max_depth {
-                    return None;
-                } else {
-                    threshold = min_exceeded;
-                    path.clear();
+                    threshold: state.heuristic(),
+                    min_exceeded: u8::MAX,
+                    path: &mut Vec::new(),
+                };
+                loop {
+                    search.min_exceeded = u8::MAX;
+                    if search_phase_2(
+                        state,
+                        0,
+                        None,
+                        None,
+                        &mut search
+                    ) {
+                        return Some(search.path.clone());
+                    } else if search.min_exceeded == u8::MAX || search.min_exceeded > max_depth {
+                        return None;
+                    } else {
+                        search.threshold = search.min_exceeded;
+                        search.path.clear();
+                    }
                 }
             }
-        }
 
-        fn search_phase_2(
-            state: &mut Phase2,
-            depth: u8,
-            max_depth: u8,
-            threshold: u8,
-            min_exceeded: &mut u8,
-            path: &mut Vec<Move>,
-            previous_face: Option<Face>,
-        ) -> bool {
-            if depth == max_depth && !state.is_goal() {
-                return false;
-            }
-            let f = depth + state.heuristic();
-            if f > threshold {
-                *min_exceeded = (*min_exceeded).min(f);
-                return false;
-            }
-            if state.is_goal() {
-                return true;
-            }
-            for current_move in Phase2::MOVES.iter() {
-                if previous_face == Some(current_move.face()) {
-                    continue;
+            fn search_phase_2(
+                state: &mut Phase2,
+                depth: u8,
+                previous_face: Option<Face>,
+                previous_previous_face: Option<Face>,
+                search: &mut Phase2Search,
+            ) -> bool {
+                if depth == search.max_depth && !state.is_goal() {
+                    return false;
                 }
-                state.turn(*current_move);
-                path.push(*current_move);
-                if search_phase_2(
-                    state,
-                    depth + 1,
-                    max_depth,
-                    threshold,
-                    min_exceeded,
-                    path,
-                    Option::from(current_move.face()),
-                ) {
+                let f = depth + state.heuristic();
+                if f > search.threshold {
+                    search.min_exceeded = search.min_exceeded.min(f);
+                    return false;
+                }
+                if state.is_goal() {
                     return true;
-                } else {
-                    path.pop();
-                    state.turn(current_move.inverse())
                 }
+                for current_move in Phase2::MOVES.iter() {
+                    if previous_face == Some(current_move.face())
+                        || previous_face == Some(current_move.face().inverse())
+                        && previous_previous_face == Some(current_move.face())
+                    {
+                        continue;
+                    }
+                    state.turn(*current_move);
+                    search.path.push(*current_move);
+                    if search_phase_2(
+                        state,
+                        depth + 1,
+                        previous_face,
+                        Some(current_move.face()),
+                        search,
+                    ) {
+                        return true;
+                    } else {
+                        search.path.pop();
+                        state.turn(current_move.inverse())
+                    }
+                }
+                false
             }
-            false
+
+            struct Phase1Search<'a> {
+                max_depth: u8,
+                threshold: u8,
+                min_exceeded: u8,
+                path: &'a mut Vec<Move>,
+                original_cube: &'a Cube,
+                max_moves: u8,
+                banned: &'a mut HashSet<Phase2>,
+            }
+
+            struct Phase2Search<'a> {
+                max_depth: u8,
+                threshold: u8,
+                min_exceeded: u8,
+                path: &'a mut Vec<Move>,
+            }
+
+            pub(crate) trait SearchState {
+                const MOVES: &'static [Move];
+
+                fn heuristic(&self) -> u8;
+                fn is_goal(&self) -> bool;
+                fn turn(&mut self, mv: Move);
+            }
         }
 
         mod phase_1 {
-            use super::SearchState;
+            use super::search::SearchState;
             use crate::cube::{conversions, moves::Move};
             use std::{array::from_fn, sync::LazyLock};
 
@@ -656,7 +673,7 @@ pub mod cube {
         }
 
         mod phase_2 {
-            use super::SearchState;
+            use super::search::SearchState;
             use crate::cube::{conversions, moves::Move, pieces::Edge};
             use std::{array::from_fn, sync::LazyLock};
 
@@ -798,14 +815,6 @@ pub mod cube {
             ];
         }
 
-        trait SearchState {
-            const MOVES: &'static [Move];
-
-            fn heuristic(&self) -> u8;
-            fn is_goal(&self) -> bool;
-            fn turn(&mut self, mv: Move);
-        }
-
         fn reverse_bfs<T, U, const N: usize, const M: usize, const P: usize, const Q: usize>(
             table: &mut Box<[u8; N]>,
             move_table_1: &[[T; Q]; M],
@@ -850,7 +859,7 @@ pub mod cube {
         use std::fmt;
 
         #[repr(u8)]
-        #[derive(Clone, PartialEq)]
+        #[derive(Clone, Copy, PartialEq)]
         pub(crate) enum Face {
             U,
             D,

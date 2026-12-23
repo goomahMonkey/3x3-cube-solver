@@ -588,6 +588,11 @@ pub mod cube {
                 fn turn(&mut self, mv: Move);
             }
         }
+        
+        pub fn generate_tables() {
+            phase_1::generate_tables();
+            phase_2::generate_tables();
+        }
 
         mod phase_1 {
             use super::search::SearchState;
@@ -641,6 +646,16 @@ pub mod cube {
                 LazyLock::new(generate_co_equator_distance_table);
             static EO_EQUATOR_DISTANCE_TABLE: LazyLock<Box<[u8; 2048 * 495]>> =
                 LazyLock::new(generate_eo_equator_distance_table);
+
+            pub(crate) fn generate_tables() {
+                use std::sync::LazyLock;
+
+                LazyLock::force(&CO_MOVES);
+                LazyLock::force(&EO_MOVES);
+                LazyLock::force(&EQUATOR_MOVES);
+                LazyLock::force(&CO_EQUATOR_DISTANCE_TABLE);
+                LazyLock::force(&EO_EQUATOR_DISTANCE_TABLE);
+            }
 
             fn generate_corner_orientation_moves() -> Box<[[u16; 18]; 2187]> {
                 Box::new(from_fn(|code| {
@@ -787,6 +802,16 @@ pub mod cube {
                 LazyLock::new(generate_cp_equator_distance_table);
             static DOMINO_EP_EQUATOR_DISTANCE_TABLE: LazyLock<Box<[u8; 40320 * 24]>> =
                 LazyLock::new(generate_domino_ep_equator_distance_table);
+
+            pub(crate) fn generate_tables() {
+                use std::sync::LazyLock;
+
+                LazyLock::force(&CP_MOVES);
+                LazyLock::force(&DOMINO_EP_MOVES);
+                LazyLock::force(&EQUATOR_PERMUTATION_MOVES);
+                LazyLock::force(&CP_EQUATOR_DISTANCE_TABLE);
+                LazyLock::force(&DOMINO_EP_EQUATOR_DISTANCE_TABLE);
+            }
 
             fn generate_cp_moves() -> Box<[[u16; 10]; 40320]> {
                 Box::new(from_fn(|code| {

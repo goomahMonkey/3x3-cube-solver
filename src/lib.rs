@@ -200,7 +200,7 @@ pub mod cube {
         }
     }
 
-    pub mod conversions {
+    pub(crate) mod conversions {
         use crate::cube::{
             FACTORIAL,
             pieces::{CO, Corner, EO, Edge},
@@ -369,6 +369,7 @@ pub mod cube {
                     &mut min_exceeded,
                     &mut path,
                     None,
+                    None,
                     &cube,
                     23,
                     &mut banned,
@@ -392,6 +393,7 @@ pub mod cube {
             min_exceeded: &mut u8,
             path: &mut Vec<Move>,
             previous_face: Option<Face>,
+            previous_previous_face: Option<Face>,
             original_cube: &super::Cube,
             max_moves: u8,
             banned: &mut HashSet<Phase2>,
@@ -423,7 +425,10 @@ pub mod cube {
                 return false;
             }
             for current_move in Phase1::MOVES.iter() {
-                if previous_face == Some(current_move.face()) {
+                if previous_face == Some(current_move.face())
+                    || previous_face == Some(current_move.face().inverse())
+                        && previous_previous_face == Some(current_move.face())
+                {
                     continue;
                 }
                 state.turn(*current_move);
@@ -436,6 +441,11 @@ pub mod cube {
                     min_exceeded,
                     path,
                     Option::from(current_move.face()),
+                    if let Some(face) = previous_face.clone() {
+                        Some(face)
+                    } else {
+                        None
+                    },
                     original_cube,
                     max_moves,
                     banned,
@@ -517,7 +527,7 @@ pub mod cube {
             false
         }
 
-        pub mod phase_1 {
+        mod phase_1 {
             use super::SearchState;
             use crate::cube::{conversions, moves::Move};
             use std::{array::from_fn, sync::LazyLock};
@@ -645,7 +655,7 @@ pub mod cube {
             ];
         }
 
-        pub mod phase_2 {
+        mod phase_2 {
             use super::SearchState;
             use crate::cube::{conversions, moves::Move, pieces::Edge};
             use std::{array::from_fn, sync::LazyLock};
@@ -840,8 +850,8 @@ pub mod cube {
         use std::fmt;
 
         #[repr(u8)]
-        #[derive(PartialEq)]
-        pub enum Face {
+        #[derive(Clone, PartialEq)]
+        pub(crate) enum Face {
             U,
             D,
             R,
@@ -850,20 +860,33 @@ pub mod cube {
             B,
         }
 
+        impl Face {
+            pub(crate) fn inverse(&self) -> Self {
+                match self {
+                    Self::U => Self::D,
+                    Self::D => Self::U,
+                    Self::R => Self::L,
+                    Self::L => Self::R,
+                    Self::F => Self::B,
+                    Self::B => Self::F,
+                }
+            }
+        }
+
         #[repr(u8)]
         #[derive(PartialEq)]
-        pub enum Direction {
+        pub(crate) enum Direction {
             Clockwise = 0,
             Counterclockwise = 1,
             Double = 2,
         }
 
         impl Direction {
-            pub fn inverse(&self) -> Direction {
+            pub(crate) fn inverse(&self) -> Self {
                 match self {
-                    Direction::Clockwise => Direction::Counterclockwise,
-                    Direction::Counterclockwise => Direction::Clockwise,
-                    Direction::Double => Direction::Double,
+                    Self::Clockwise => Self::Counterclockwise,
+                    Self::Counterclockwise => Self::Clockwise,
+                    Self::Double => Self::Double,
                 }
             }
         }
@@ -892,26 +915,26 @@ pub mod cube {
         }
 
         impl Move {
-            pub fn new(face: Face, direction: Direction) -> Self {
+            pub(crate) fn new(face: Face, direction: Direction) -> Self {
                 match (face, direction) {
-                    (Face::U, Direction::Clockwise) => Move::U,
-                    (Face::U, Direction::Counterclockwise) => Move::Up,
-                    (Face::U, Direction::Double) => Move::U2,
-                    (Face::D, Direction::Clockwise) => Move::D,
-                    (Face::D, Direction::Counterclockwise) => Move::Dp,
-                    (Face::D, Direction::Double) => Move::D2,
-                    (Face::R, Direction::Clockwise) => Move::R,
-                    (Face::R, Direction::Counterclockwise) => Move::Rp,
-                    (Face::R, Direction::Double) => Move::R2,
-                    (Face::L, Direction::Clockwise) => Move::L,
-                    (Face::L, Direction::Counterclockwise) => Move::Lp,
-                    (Face::L, Direction::Double) => Move::L2,
-                    (Face::F, Direction::Clockwise) => Move::F,
-                    (Face::F, Direction::Counterclockwise) => Move::Fp,
-                    (Face::F, Direction::Double) => Move::F2,
-                    (Face::B, Direction::Clockwise) => Move::B,
-                    (Face::B, Direction::Counterclockwise) => Move::Bp,
-                    (Face::B, Direction::Double) => Move::B2,
+                    (Face::U, Direction::Clockwise) => Self::U,
+                    (Face::U, Direction::Counterclockwise) => Self::Up,
+                    (Face::U, Direction::Double) => Self::U2,
+                    (Face::D, Direction::Clockwise) => Self::D,
+                    (Face::D, Direction::Counterclockwise) => Self::Dp,
+                    (Face::D, Direction::Double) => Self::D2,
+                    (Face::R, Direction::Clockwise) => Self::R,
+                    (Face::R, Direction::Counterclockwise) => Self::Rp,
+                    (Face::R, Direction::Double) => Self::R2,
+                    (Face::L, Direction::Clockwise) => Self::L,
+                    (Face::L, Direction::Counterclockwise) => Self::Lp,
+                    (Face::L, Direction::Double) => Self::L2,
+                    (Face::F, Direction::Clockwise) => Self::F,
+                    (Face::F, Direction::Counterclockwise) => Self::Fp,
+                    (Face::F, Direction::Double) => Self::F2,
+                    (Face::B, Direction::Clockwise) => Self::B,
+                    (Face::B, Direction::Counterclockwise) => Self::Bp,
+                    (Face::B, Direction::Double) => Self::B2,
                 }
             }
 
@@ -940,7 +963,7 @@ pub mod cube {
                 }
             }
 
-            pub fn inverse(&self) -> Self {
+            pub(crate) fn inverse(&self) -> Self {
                 Self::new(self.face(), self.direction().inverse())
             }
         }
@@ -968,11 +991,11 @@ pub mod cube {
         }
     }
 
-    pub mod pieces {
+    pub(crate) mod pieces {
         #[repr(u8)]
         #[allow(clippy::upper_case_acronyms)]
         #[derive(Debug, Clone, Copy, PartialEq)]
-        pub enum Corner {
+        pub(crate) enum Corner {
             URF = 0,
             ULF = 1,
             ULB = 2,
@@ -1009,7 +1032,7 @@ pub mod cube {
 
         #[repr(u8)]
         #[derive(Debug, Clone, Copy, PartialEq)]
-        pub enum CO {
+        pub(crate) enum CO {
             O = 0,
             Plus = 1,
             Minus = 2,
@@ -1039,7 +1062,7 @@ pub mod cube {
         #[repr(u8)]
         #[allow(clippy::upper_case_acronyms)]
         #[derive(Debug, Clone, Copy, PartialEq)]
-        pub enum Edge {
+        pub(crate) enum Edge {
             UR = 0,
             UF = 1,
             UL = 2,
@@ -1084,7 +1107,7 @@ pub mod cube {
 
         #[repr(u8)]
         #[derive(Debug, Clone, Copy, PartialEq)]
-        pub enum EO {
+        pub(crate) enum EO {
             Good = 0,
             Bad = 1,
         }

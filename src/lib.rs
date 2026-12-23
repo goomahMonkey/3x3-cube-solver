@@ -367,7 +367,7 @@ pub mod cube {
                     max_depth: 23,
                     threshold: phase_1_cube.heuristic(),
                     min_exceeded: u8::MAX,
-                    path: &mut Vec::new(),
+                    path: &mut Vec::with_capacity(23),
                     original_cube: &cube,
                     max_moves: 23,
                     banned: &mut HashSet::new(),
@@ -413,15 +413,13 @@ pub mod cube {
                         candidate.turn(*mv)
                     }
                     let mut phase_2_cube = Phase2::from(&candidate);
-                    if search.banned.contains(&phase_2_cube) {
-                        return false;
-                    }
                     let remaining_moves = search.max_moves - depth;
-                    if let Some(solution) = ida_star_phase_2(&mut phase_2_cube, remaining_moves) {
-                        search.path.extend(solution);
-                        return true;
+                    if phase_2_cube.heuristic() <= remaining_moves && !search.banned.contains(&phase_2_cube) {
+                        if let Some(solution) = ida_star_phase_2(&mut phase_2_cube, remaining_moves) {
+                            search.path.extend(solution);
+                            return true;
+                        }
                     }
-
                     search.banned.insert(Phase2::from(&candidate));
                 }
                 for current_move in Phase1::MOVES.iter() {
@@ -454,7 +452,7 @@ pub mod cube {
                     max_depth,
                     threshold: state.heuristic(),
                     min_exceeded: u8::MAX,
-                    path: &mut Vec::new(),
+                    path: &mut Vec::with_capacity(23),
                 };
                 loop {
                     search.min_exceeded = u8::MAX;

@@ -26,7 +26,8 @@ fn main() {
     for _ in 0..scrambles {
         let cube = cube::Cube::random();
         let mut solution = String::new();
-        for i in cube::phases::search::find_solution(cube.clone())
+        for i in cube::phases::search::find_solution(cube.clone(), 23)
+            .unwrap()
             .iter()
             .map(|mv| mv.inverse())
             .rev()
@@ -46,5 +47,6 @@ fn main() {
             println!("{}", line);
         }
         println!();
+        io::stdout().flush().unwrap();
     }
 }

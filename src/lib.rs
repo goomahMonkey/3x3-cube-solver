@@ -17,9 +17,9 @@ pub mod cube {
     impl Cube {
         pub fn turn(&mut self, mv: Move) {
             turn_corner_permutation(&mut self.corners, mv);
-            turn_corner_orientation(&mut self.co, mv);
+            turn_co(&mut self.co, mv);
             turn_edge_permutation(&mut self.edges, mv);
-            turn_edge_orientation(&mut self.eo, mv);
+            turn_eo(&mut self.eo, mv);
         }
 
         pub fn random() -> Self {
@@ -196,7 +196,7 @@ pub mod cube {
         );
     }
 
-    fn turn_corner_orientation(co: &mut [pieces::CO; 8], mv: Move) {
+    fn turn_co(co: &mut [pieces::CO; 8], mv: Move) {
         let corner_indices = corner_indices(mv.face());
         turn_pieces(co, corner_indices, mv.direction());
         if matches!(mv.face(), Face::R | Face::L | Face::F | Face::B)
@@ -213,7 +213,7 @@ pub mod cube {
         turn_pieces(edge_permutation, edge_indices(mv.face()), mv.direction());
     }
 
-    fn turn_edge_orientation(eo: &mut [pieces::EO; 12], mv: Move) {
+    fn turn_eo(eo: &mut [pieces::EO; 12], mv: Move) {
         let edge_indices = edge_indices(mv.face());
         turn_pieces(eo, edge_indices, mv.direction());
         if matches!(mv.face(), Face::F | Face::B) && mv.direction() != Direction::Double {
@@ -268,7 +268,7 @@ pub mod cube {
         };
         use std::array::from_fn;
 
-        pub(crate) fn encode_corner_orientation(co: &[CO; 8]) -> u16 {
+        pub(crate) fn encode_co(co: &[CO; 8]) -> u16 {
             let mut code = 0;
             for (index, orientation) in co.iter().take(7).enumerate() {
                 code += (*orientation as u16) * 3u16.pow(index as u32);
@@ -276,7 +276,7 @@ pub mod cube {
             code
         }
 
-        pub(crate) fn decode_corner_orientation(code: u16) -> [CO; 8] {
+        pub(crate) fn decode_co(code: u16) -> [CO; 8] {
             let mut code = code;
             let mut corner_twist_sum = 0;
             from_fn(|trit| {
@@ -290,7 +290,7 @@ pub mod cube {
             })
         }
 
-        pub(crate) fn encode_edge_orientation(eo: &[EO; 12]) -> u16 {
+        pub(crate) fn encode_eo(eo: &[EO; 12]) -> u16 {
             let mut code = 0;
             for (index, orientation) in eo.iter().take(11).enumerate() {
                 code |= (*orientation as u16) << index;
@@ -298,7 +298,7 @@ pub mod cube {
             code
         }
 
-        pub(crate) fn decode_edge_orientation(code: u16) -> [EO; 12] {
+        pub(crate) fn decode_eo(code: u16) -> [EO; 12] {
             from_fn(|bit| {
                 if bit == 11 {
                     return EO::from(code.count_ones() as u8 & 1);
@@ -411,6 +411,8 @@ pub mod cube {
     }
 
     pub mod phases {
+        use std::array::from_fn;
+
         pub mod search {
             use crate::cube::{
                 Cube,
@@ -419,23 +421,27 @@ pub mod cube {
             };
             use std::collections::HashSet;
 
-            pub fn find_solution(cube: Cube) -> Vec<Move> {
+            pub fn find_solution(cube: Cube, max_moves: u8) -> Result<Vec<Move>, crate::cube::CubeError> {
+                if max_moves < 20 {
+                    println!("A cube might not be solvable in less than 20 moves");
+                    return Err(crate::cube::CubeError);
+                }
                 let mut phase_1_cube = Phase1::from(&cube);
                 let mut search = Phase1Search {
-                    max_depth: 23,
+                    max_depth: max_moves,
                     threshold: phase_1_cube.heuristic(),
                     min_exceeded: u8::MAX,
-                    path: &mut Vec::with_capacity(23),
+                    path: &mut Vec::with_capacity(max_moves as usize),
                     original_cube: &cube,
-                    max_moves: 23,
+                    max_moves,
                     banned: &mut HashSet::new(),
                 };
                 loop {
                     search.min_exceeded = u8::MAX;
                     if search_phase_1(&mut phase_1_cube, 0, None, None, &mut search) {
-                        return search.path.clone();
+                        return Ok(search.path.clone());
                     } else if search.min_exceeded == u8::MAX {
-                        unreachable!("Unable to get cube into domino reduction")
+                        return Err(crate::cube::CubeError);
                     } else {
                         search.threshold = search.min_exceeded;
                         search.path.clear();
@@ -505,7 +511,7 @@ pub mod cube {
                     max_depth,
                     threshold: state.heuristic(),
                     min_exceeded: u8::MAX,
-                    path: &mut Vec::with_capacity(23),
+                    path: &mut Vec::with_capacity(max_depth as usize),
                 };
                 loop {
                     search.min_exceeded = u8::MAX;
@@ -550,8 +556,8 @@ pub mod cube {
                     if search_phase_2(
                         state,
                         depth + 1,
-                        previous_face,
                         Some(current_move.face()),
+                        previous_face,
                         search,
                     ) {
                         return true;
@@ -588,14 +594,14 @@ pub mod cube {
                 fn turn(&mut self, mv: Move);
             }
         }
-        
+
         pub fn generate_tables() {
             phase_1::generate_tables();
             phase_2::generate_tables();
         }
 
         mod phase_1 {
-            use super::search::SearchState;
+            use super::{load_distance_tables, load_moves, search::SearchState};
             use crate::cube::{conversions, moves::Move};
             use std::{array::from_fn, sync::LazyLock};
 
@@ -629,23 +635,23 @@ pub mod cube {
             impl From<&crate::cube::Cube> for Phase1 {
                 fn from(cube: &crate::cube::Cube) -> Self {
                     Self {
-                        co: conversions::encode_corner_orientation(&cube.co),
-                        eo: conversions::encode_edge_orientation(&cube.eo),
+                        co: conversions::encode_co(&cube.co),
+                        eo: conversions::encode_eo(&cube.eo),
                         equator: conversions::encode_equator_combination(&cube.edges),
                     }
                 }
             }
 
             static CO_MOVES: LazyLock<Box<[[u16; 18]; 2187]>> =
-                LazyLock::new(generate_corner_orientation_moves);
+                LazyLock::new(|| load_moves(generate_co_moves, "co_moves.bin"));
             static EO_MOVES: LazyLock<Box<[[u16; 18]; 2048]>> =
-                LazyLock::new(generate_edge_orientation_moves);
+                LazyLock::new(|| load_moves(generate_eo_moves, "eo_moves.bin"));
             static EQUATOR_MOVES: LazyLock<Box<[[u16; 18]; 495]>> =
-                LazyLock::new(generate_equator_combination_moves);
+                LazyLock::new(|| load_moves(generate_equator_combination_moves, "equator_combination_moves.bin"));
             static CO_EQUATOR_DISTANCE_TABLE: LazyLock<Box<[u8; 2187 * 495]>> =
-                LazyLock::new(generate_co_equator_distance_table);
+                LazyLock::new(|| load_distance_tables(generate_co_equator_distance_table, "co_equator_distance_table.bin"));
             static EO_EQUATOR_DISTANCE_TABLE: LazyLock<Box<[u8; 2048 * 495]>> =
-                LazyLock::new(generate_eo_equator_distance_table);
+                LazyLock::new(|| load_distance_tables(generate_eo_equator_distance_table, "eo_equator_distance_table.bin"));
 
             pub(crate) fn generate_tables() {
                 use std::sync::LazyLock;
@@ -657,22 +663,22 @@ pub mod cube {
                 LazyLock::force(&EO_EQUATOR_DISTANCE_TABLE);
             }
 
-            fn generate_corner_orientation_moves() -> Box<[[u16; 18]; 2187]> {
+            fn generate_co_moves() -> Box<[[u16; 18]; 2187]> {
                 Box::new(from_fn(|code| {
                     from_fn(|mv| {
-                        let mut co = conversions::decode_corner_orientation(code as u16);
-                        crate::cube::turn_corner_orientation(&mut co, ALL_MOVES[mv]);
-                        conversions::encode_corner_orientation(&co)
+                        let mut co = conversions::decode_co(code as u16);
+                        crate::cube::turn_co(&mut co, ALL_MOVES[mv]);
+                        conversions::encode_co(&co)
                     })
                 }))
             }
 
-            fn generate_edge_orientation_moves() -> Box<[[u16; 18]; 2048]> {
+            fn generate_eo_moves() -> Box<[[u16; 18]; 2048]> {
                 Box::new(from_fn(|code| {
                     from_fn(|mv| {
-                        let mut eo = conversions::decode_edge_orientation(code as u16);
-                        crate::cube::turn_edge_orientation(&mut eo, ALL_MOVES[mv]);
-                        conversions::encode_edge_orientation(&eo)
+                        let mut eo = conversions::decode_eo(code as u16);
+                        crate::cube::turn_eo(&mut eo, ALL_MOVES[mv]);
+                        conversions::encode_eo(&eo)
                     })
                 }))
             }
@@ -733,7 +739,7 @@ pub mod cube {
         }
 
         mod phase_2 {
-            use super::search::SearchState;
+            use super::{load_distance_tables, load_moves, search::SearchState};
             use crate::cube::{conversions, moves::Move, pieces::Edge};
             use std::{array::from_fn, sync::LazyLock};
 
@@ -793,15 +799,16 @@ pub mod cube {
                 }
             }
 
-            static CP_MOVES: LazyLock<Box<[[u16; 10]; 40320]>> = LazyLock::new(generate_cp_moves);
+            static CP_MOVES: LazyLock<Box<[[u16; 10]; 40320]>> =
+                LazyLock::new(|| load_moves(generate_cp_moves, "cp_moves.bin"));
             static DOMINO_EP_MOVES: LazyLock<Box<[[u16; 10]; 40320]>> =
-                LazyLock::new(generate_domino_ep_moves);
+                LazyLock::new(|| load_moves(generate_domino_ep_moves, "domino_ep_moves.bin"));
             static EQUATOR_PERMUTATION_MOVES: LazyLock<Box<[[u8; 10]; 24]>> =
-                LazyLock::new(generate_equator_permutation_moves);
+                LazyLock::new(|| load_moves(generate_equator_permutation_moves, "equator_permutation_moves.bin"));
             static CP_EQUATOR_DISTANCE_TABLE: LazyLock<Box<[u8; 40320 * 24]>> =
-                LazyLock::new(generate_cp_equator_distance_table);
+                LazyLock::new(|| load_distance_tables(generate_cp_equator_distance_table, "cp_equator_distance_table.bin"));
             static DOMINO_EP_EQUATOR_DISTANCE_TABLE: LazyLock<Box<[u8; 40320 * 24]>> =
-                LazyLock::new(generate_domino_ep_equator_distance_table);
+                LazyLock::new(|| load_distance_tables(generate_domino_ep_equator_distance_table, "ep_equator_distance_table.bin"));
 
             pub(crate) fn generate_tables() {
                 use std::sync::LazyLock;
@@ -883,6 +890,95 @@ pub mod cube {
                 Move::F2,
                 Move::B2,
             ];
+        }
+
+        fn load_moves<T: Copy + ToLeBytes, const N: usize, const M: usize>(
+            table_generation_function: fn() -> Box<[[T; M]; N]>,
+            table_name: &str,
+        ) -> Box<[[T; M]; N]> {
+            use std::{fs, path::PathBuf};
+
+            let path = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+                .join("tables")
+                .join(table_name);
+            if path.exists() {
+                let bytes = fs::read(&path).unwrap();
+
+                Box::new(from_fn(|i| {
+                    from_fn(|j| {
+                        let index = (i * M + j) * T::SIZE;
+                        T::from_le_bytes(&bytes[index..index + T::SIZE])
+                    })
+                }))
+            } else {
+                fs::create_dir_all(path.parent().unwrap()).unwrap();
+                let table = table_generation_function();
+                let mut bytes = Vec::with_capacity(N * M * T::SIZE);
+                for value in table.iter().flatten() {
+                    bytes.extend_from_slice(value.to_le_bytes().as_ref());
+                }
+                fs::write(path, bytes).unwrap();
+                table
+            }
+        }
+
+        fn load_distance_tables<const N: usize>(
+            table_generation_function: fn() -> Box<[u8; N]>,
+            table_name: &str,
+        ) -> Box<[u8; N]> {
+            use std::{fs, path::PathBuf};
+
+            let path = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+                .join("tables")
+                .join(table_name);
+            if path.exists() {
+                let bytes = fs::read(&path).unwrap();
+
+                Box::new(from_fn(|i| { bytes[i] }))
+            } else {
+                fs::create_dir_all(path.parent().unwrap()).unwrap();
+                let table = table_generation_function();
+                let mut bytes = Vec::with_capacity(N);
+                for value in table.iter() {
+                    bytes.push(*value)
+                }
+                fs::write(path, bytes).unwrap();
+                table
+            }
+        }
+
+        trait ToLeBytes {
+            type Bytes: AsRef<[u8]>;
+            const SIZE: usize;
+
+            fn to_le_bytes(self) -> Self::Bytes;
+            fn from_le_bytes(bytes: &[u8]) -> Self;
+        }
+
+        impl ToLeBytes for u8 {
+            type Bytes = [u8; 1];
+            const SIZE: usize = 1;
+
+            fn to_le_bytes(self) -> Self::Bytes {
+                [self]
+            }
+
+            fn from_le_bytes(bytes: &[u8]) -> Self {
+                bytes[0]
+            }
+        }
+
+        impl ToLeBytes for u16 {
+            type Bytes = [u8; 2];
+            const SIZE: usize = 2;
+
+            fn to_le_bytes(self) -> Self::Bytes {
+                self.to_le_bytes()
+            }
+
+            fn from_le_bytes(bytes: &[u8]) -> Self {
+                u16::from_le_bytes([bytes[0], bytes[1]])
+            }
         }
 
         fn reverse_bfs<T, U, const N: usize, const M: usize, const P: usize, const Q: usize>(

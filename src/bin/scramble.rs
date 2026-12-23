@@ -7,7 +7,9 @@ fn main() {
     io::stdout().flush().unwrap();
     loop {
         let mut input = String::new();
-        io::stdin().read_line(&mut input).expect("Failed to read input");
+        io::stdin()
+            .read_line(&mut input)
+            .expect("Failed to read input");
         match input.trim().parse::<u32>() {
             Ok(num) => {
                 if num == 0 {
@@ -17,7 +19,7 @@ fn main() {
                 scrambles = num;
                 break;
             }
-            Err(_) => println!("Please type a positive integer.")
+            Err(_) => println!("Please type a positive integer."),
         }
     }
     let start = time::Instant::now();

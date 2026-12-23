@@ -1,7 +1,6 @@
 pub mod cube {
     use crate::cube::moves::{Direction, Face, Move};
-    use std::array::from_fn;
-    use std::fmt;
+    use std::{array::from_fn, fmt};
 
     #[derive(Debug)]
     pub struct CubeError;
@@ -614,9 +613,9 @@ pub mod cube {
         }
 
         mod phase_1 {
-            use super::{load_distance_tables, load_moves, search::SearchState};
             use crate::cube::{conversions, moves::Move};
             use std::{array::from_fn, sync::LazyLock};
+            use super::{load_distance_tables, load_moves, search::SearchState};
 
             #[derive(Debug, PartialEq)]
             pub(crate) struct Phase1 {
@@ -756,9 +755,9 @@ pub mod cube {
         }
 
         mod phase_2 {
-            use super::{load_distance_tables, load_moves, search::SearchState};
             use crate::cube::{conversions, moves::Move, pieces::Edge};
             use std::{array::from_fn, sync::LazyLock};
+            use super::{load_distance_tables, load_moves, search::SearchState};
 
             #[derive(PartialEq, Eq, Hash)]
             pub(crate) struct Phase2 {
@@ -1332,8 +1331,8 @@ pub mod cube {
     }
 
     pub mod input {
-        use super::{Cube, CubeError};
         use std::{array::from_fn, io};
+        use super::{Cube, CubeError};
 
         pub(crate) type Facelets = [String; 54];
 

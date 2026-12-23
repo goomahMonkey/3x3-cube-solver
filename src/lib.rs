@@ -21,6 +21,67 @@ pub mod cube {
             turn_edge_permutation(&mut self.edges, mv);
             turn_edge_orientation(&mut self.eo, mv);
         }
+
+        pub fn random() -> Self {
+            use pieces::{CO, Corner, EO, Edge};
+            use rand::{random_range, rng, seq::SliceRandom};
+
+            let mut rng = rng();
+            let mut corners = [
+                Corner::URF,
+                Corner::ULF,
+                Corner::ULB,
+                Corner::URB,
+                Corner::DRF,
+                Corner::DLF,
+                Corner::DLB,
+                Corner::DRB,
+            ];
+            let mut edges = [
+                Edge::UR,
+                Edge::UF,
+                Edge::UL,
+                Edge::UB,
+                Edge::DR,
+                Edge::DF,
+                Edge::DL,
+                Edge::DB,
+                Edge::RF,
+                Edge::LF,
+                Edge::LB,
+                Edge::RB,
+            ];
+            corners.shuffle(&mut rng);
+            edges.shuffle(&mut rng);
+            if input::permutation_parity(&corners) != input::permutation_parity(&edges) {
+                edges.swap(0, 1);
+            }
+            let mut co = from_fn(|_| match random_range(0..3) {
+                0 => CO::O,
+                1 => CO::Plus,
+                2 => CO::Minus,
+                _ => unreachable!("Random integer from 0..3 is not 0, 1, or 2"),
+            });
+            let corner_twist_sum: u8 = co.iter().map(|co| *co as u8).sum();
+            if !corner_twist_sum.is_multiple_of(3) {
+                co[7] = CO::from((3 - (corner_twist_sum % 3) + co[7] as u8) % 3)
+            }
+            let mut eo = from_fn(|_| match random_range(0..2) {
+                0 => EO::Good,
+                1 => EO::Bad,
+                _ => unreachable!("Random integer from 0..2 is not 0 or 1"),
+            });
+            let bad_edge_sum: u8 = eo.iter().map(|eo| *eo as u8).sum();
+            if !bad_edge_sum.is_multiple_of(2) {
+                eo[11] = EO::from((eo[11] as u8 + 1) % 2);
+            }
+            Self {
+                corners,
+                co,
+                edges,
+                eo,
+            }
+        }
     }
 
     impl fmt::Display for Cube {
@@ -351,15 +412,12 @@ pub mod cube {
 
     pub mod phases {
         pub mod search {
-            use std::collections::HashSet;
             use crate::cube::{
                 Cube,
                 moves::{Face, Move},
-                phases::{
-                    phase_1::Phase1,
-                    phase_2::Phase2,
-                },
+                phases::{phase_1::Phase1, phase_2::Phase2},
             };
+            use std::collections::HashSet;
 
             pub fn find_solution(cube: Cube) -> Vec<Move> {
                 let mut phase_1_cube = Phase1::from(&cube);
@@ -374,13 +432,7 @@ pub mod cube {
                 };
                 loop {
                     search.min_exceeded = u8::MAX;
-                    if search_phase_1(
-                        &mut phase_1_cube,
-                        0,
-                        None,
-                        None,
-                        &mut search,
-                    ) {
+                    if search_phase_1(&mut phase_1_cube, 0, None, None, &mut search) {
                         return search.path.clone();
                     } else if search.min_exceeded == u8::MAX {
                         unreachable!("Unable to get cube into domino reduction")
@@ -397,7 +449,7 @@ pub mod cube {
                 depth: u8,
                 previous_face: Option<Face>,
                 previous_previous_face: Option<Face>,
-                search: &mut Phase1Search
+                search: &mut Phase1Search,
             ) -> bool {
                 if depth == search.max_depth && !state.is_goal() {
                     return false;
@@ -414,18 +466,19 @@ pub mod cube {
                     }
                     let mut phase_2_cube = Phase2::from(&candidate);
                     let remaining_moves = search.max_moves - depth;
-                    if phase_2_cube.heuristic() <= remaining_moves && !search.banned.contains(&phase_2_cube) {
-                        if let Some(solution) = ida_star_phase_2(&mut phase_2_cube, remaining_moves) {
+                    if phase_2_cube.heuristic() <= remaining_moves
+                        && !search.banned.contains(&phase_2_cube)
+                        && let Some(solution) = ida_star_phase_2(&mut phase_2_cube, remaining_moves)
+                    {
                             search.path.extend(solution);
                             return true;
-                        }
                     }
                     search.banned.insert(Phase2::from(&candidate));
                 }
                 for current_move in Phase1::MOVES.iter() {
                     if previous_face == Some(current_move.face())
                         || previous_face == Some(current_move.face().inverse())
-                        && previous_previous_face == Some(current_move.face())
+                            && previous_previous_face == Some(current_move.face())
                     {
                         continue;
                     }
@@ -456,13 +509,7 @@ pub mod cube {
                 };
                 loop {
                     search.min_exceeded = u8::MAX;
-                    if search_phase_2(
-                        state,
-                        0,
-                        None,
-                        None,
-                        &mut search
-                    ) {
+                    if search_phase_2(state, 0, None, None, &mut search) {
                         return Some(search.path.clone());
                     } else if search.min_exceeded == u8::MAX || search.min_exceeded > max_depth {
                         return None;
@@ -494,7 +541,7 @@ pub mod cube {
                 for current_move in Phase2::MOVES.iter() {
                     if previous_face == Some(current_move.face())
                         || previous_face == Some(current_move.face().inverse())
-                        && previous_previous_face == Some(current_move.face())
+                            && previous_previous_face == Some(current_move.face())
                     {
                         continue;
                     }
@@ -970,7 +1017,7 @@ pub mod cube {
                 }
             }
 
-            pub(crate) fn inverse(&self) -> Self {
+            pub fn inverse(&self) -> Self {
                 Self::new(self.face(), self.direction().inverse())
             }
         }
@@ -1254,6 +1301,7 @@ pub mod cube {
                 return Err(CubeError);
             }
             if permutation_parity(&corner_permutation) != permutation_parity(&edge_permutation) {
+                println!("Invalid cube: 2 pieces have been swapped");
                 return Err(CubeError);
             }
             let eo: [EO; 12] = from_fn(|edge_index| {
@@ -1359,7 +1407,7 @@ pub mod cube {
             })
         }
 
-        fn permutation_parity<T: super::pieces::Piece + Copy, const N: usize>(
+        pub(crate) fn permutation_parity<T: super::pieces::Piece + Copy, const N: usize>(
             permutation: &[T; N],
         ) -> bool {
             let mut visited = [false; N];

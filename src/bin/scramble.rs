@@ -1,7 +1,8 @@
 use cube_solver::cube;
 
 fn main() {
-    for i in cube::phases::search::find_solution(cube::Cube::random())
+    let cube = cube::Cube::random();
+    for i in cube::phases::search::find_solution(cube.clone())
         .iter()
         .map(|mv| mv.inverse())
         .rev()
@@ -9,4 +10,5 @@ fn main() {
         print!("{} ", i);
     }
     println!();
+    println!("{}", cube);
 }

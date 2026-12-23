@@ -10,7 +10,7 @@ pub mod cube {
     pub struct Cube {
         corners: [pieces::Corner; 8],
         co: [pieces::CO; 8],
-        pub edges: [pieces::Edge; 12],
+        edges: [pieces::Edge; 12],
         eo: [pieces::EO; 12],
     }
 

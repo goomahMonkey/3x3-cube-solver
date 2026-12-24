@@ -597,7 +597,7 @@ pub mod cube {
             }
         }
 
-        pub fn generate_tables() {
+        pub fn load_tables() {
             use std::sync::LazyLock;
 
             LazyLock::force(&phase_1::CO_MOVES);

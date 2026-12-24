@@ -1,5 +1,5 @@
 use cube_solver::cube;
-use std::{io, io::Write, time};
+use std::{io, io::Write};
 
 fn main() {
     let scrambles: u32;
@@ -22,13 +22,11 @@ fn main() {
             Err(_) => println!("Please type a positive integer."),
         }
     }
-    let start = time::Instant::now();
-    cube::phases::generate_tables();
-    println!("Tables generated in {:?}", start.elapsed());
+    cube::phases::load_tables();
     for _ in 0..scrambles {
         let cube = cube::Cube::random();
         let mut solution = String::new();
-        for i in cube::phases::search::find_solution(cube.clone(), 23)
+        for i in cube::phases::search::find_solution(cube.clone(), 21)
             .unwrap()
             .iter()
             .map(|mv| mv.inverse())

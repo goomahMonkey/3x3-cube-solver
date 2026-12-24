@@ -613,9 +613,9 @@ pub mod cube {
         }
 
         mod phase_1 {
+            use super::{load_distance_tables, load_moves, search::SearchState};
             use crate::cube::{conversions, moves::Move};
             use std::{array::from_fn, sync::LazyLock};
-            use super::{load_distance_tables, load_moves, search::SearchState};
 
             #[derive(Debug, PartialEq)]
             pub(crate) struct Phase1 {
@@ -658,12 +658,13 @@ pub mod cube {
                 LazyLock::new(|| load_moves(generate_co_moves, "co_moves.bin"));
             pub(crate) static EO_MOVES: LazyLock<Box<[[u16; 18]; 2048]>> =
                 LazyLock::new(|| load_moves(generate_eo_moves, "eo_moves.bin"));
-            pub(crate) static EQUATOR_MOVES: LazyLock<Box<[[u16; 18]; 495]>> = LazyLock::new(|| {
-                load_moves(
-                    generate_equator_combination_moves,
-                    "equator_combination_moves.bin",
-                )
-            });
+            pub(crate) static EQUATOR_MOVES: LazyLock<Box<[[u16; 18]; 495]>> =
+                LazyLock::new(|| {
+                    load_moves(
+                        generate_equator_combination_moves,
+                        "equator_combination_moves.bin",
+                    )
+                });
             pub(crate) static CO_EQUATOR_DISTANCE_TABLE: LazyLock<Box<[u8; 2187 * 495]>> =
                 LazyLock::new(|| {
                     load_distance_tables(
@@ -755,9 +756,9 @@ pub mod cube {
         }
 
         mod phase_2 {
+            use super::{load_distance_tables, load_moves, search::SearchState};
             use crate::cube::{conversions, moves::Move, pieces::Edge};
             use std::{array::from_fn, sync::LazyLock};
-            use super::{load_distance_tables, load_moves, search::SearchState};
 
             #[derive(PartialEq, Eq, Hash)]
             pub(crate) struct Phase2 {
@@ -819,12 +820,13 @@ pub mod cube {
                 LazyLock::new(|| load_moves(generate_cp_moves, "cp_moves.bin"));
             pub(crate) static DOMINO_EP_MOVES: LazyLock<Box<[[u16; 10]; 40320]>> =
                 LazyLock::new(|| load_moves(generate_domino_ep_moves, "domino_ep_moves.bin"));
-            pub(crate) static EQUATOR_PERMUTATION_MOVES: LazyLock<Box<[[u8; 10]; 24]>> = LazyLock::new(|| {
-                load_moves(
-                    generate_equator_permutation_moves,
-                    "equator_permutation_moves.bin",
-                )
-            });
+            pub(crate) static EQUATOR_PERMUTATION_MOVES: LazyLock<Box<[[u8; 10]; 24]>> =
+                LazyLock::new(|| {
+                    load_moves(
+                        generate_equator_permutation_moves,
+                        "equator_permutation_moves.bin",
+                    )
+                });
             pub(crate) static CP_EQUATOR_DISTANCE_TABLE: LazyLock<Box<[u8; 40320 * 24]>> =
                 LazyLock::new(|| {
                     load_distance_tables(
@@ -1331,8 +1333,8 @@ pub mod cube {
     }
 
     pub mod input {
-        use std::{array::from_fn, io};
         use super::{Cube, CubeError};
+        use std::{array::from_fn, io};
 
         pub(crate) type Facelets = [String; 54];
 

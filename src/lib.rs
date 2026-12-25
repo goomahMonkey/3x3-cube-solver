@@ -456,23 +456,18 @@ pub mod cube {
                         && let Some(mut solution) = ida_star_phase_2(
                             &mut phase_2_cube,
                             remaining_moves,
-                            if let Some(mv) = search.path.last() {
-                                Some(mv.face())
-                            } else {
-                                None
-                            },
+                            search.path.last().map(|mv| mv.face()),
                         )
                     {
-                        if let Some(phase_1_last_move) = search.path.last() {
-                            if let Some(phase_2_first_move) = solution.first() {
-                                if phase_1_last_move.face() == phase_2_first_move.face() {
-                                    solution[0] = Move::new(
-                                        solution[0].face(),
-                                        phase_1_last_move.direction().inverse(),
-                                    );
-                                    search.path.pop();
-                                }
-                            }
+                        if let Some(phase_1_last_move) = search.path.last()
+                            && let Some(phase_2_first_move) = solution.first()
+                            && phase_1_last_move.face() == phase_2_first_move.face()
+                        {
+                            solution[0] = Move::new(
+                                solution[0].face(),
+                                phase_1_last_move.direction().inverse(),
+                            );
+                            search.path.pop();
                         }
                         search.path.extend(solution);
                         return true;

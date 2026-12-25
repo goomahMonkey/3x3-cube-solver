@@ -87,6 +87,20 @@ pub mod cube {
         fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
             use crate::cube::pieces::{Corner, Edge};
 
+            let format_color = |color| {
+                format!(
+                    "\x1b[{}m█▋\x1b[0m",
+                    match color {
+                        "w" => "97",
+                        "o" => "38;5;208",
+                        "g" => "92",
+                        "r" => "91",
+                        "b" => "94",
+                        "y" => "93",
+                        _ => "0",
+                    }
+                )
+            };
             let corner_facelets: [[String; 3]; 8] = from_fn(|corner_index| {
                 let mut corners = match self.corners[corner_index] {
                     Corner::URF => ["w", "r", "g"],
@@ -99,20 +113,7 @@ pub mod cube {
                     Corner::DRB => ["y", "r", "b"],
                 };
                 corners.rotate_right(self.co[corner_index] as usize);
-                corners.map(|color| {
-                    format!(
-                        "\x1b[{}m██\x1b[0m",
-                        match color {
-                            "w" => "97",
-                            "o" => "38;5;208",
-                            "g" => "92",
-                            "r" => "91",
-                            "b" => "94",
-                            "y" => "93",
-                            _ => "0",
-                        }
-                    )
-                })
+                corners.map(format_color)
             });
             let edge_facelets: [[String; 2]; 12] = from_fn(|edge_index| {
                 let mut edges = match self.edges[edge_index] {
@@ -130,20 +131,7 @@ pub mod cube {
                     Edge::RB => ["b", "r"],
                 };
                 edges.rotate_right(self.eo[edge_index] as usize);
-                edges.map(|color| {
-                    format!(
-                        "\x1b[{}m██\x1b[0m",
-                        match color {
-                            "w" => "97",
-                            "o" => "38;5;208",
-                            "g" => "92",
-                            "r" => "91",
-                            "b" => "94",
-                            "y" => "93",
-                            _ => "0",
-                        }
-                    )
-                })
+                edges.map(format_color)
             });
             let mut facelets: input::Facelets = from_fn(|_| String::new());
             fill_facelets(&mut facelets, &input::CORNER_INDICES, &corner_facelets);
@@ -161,18 +149,7 @@ pub mod cube {
                 }
             }
             for (facelet_index, color) in ["w", "o", "g", "r", "b", "y"].iter().enumerate() {
-                facelets[[4, 22, 25, 28, 31, 49][facelet_index]] = format!(
-                    "\x1b[{}m██\x1b[0m",
-                    match *color {
-                        "w" => "97",
-                        "o" => "38;5;208",
-                        "g" => "92",
-                        "r" => "91",
-                        "b" => "94",
-                        "y" => "93",
-                        _ => "0",
-                    }
-                )
+                facelets[[4, 22, 25, 28, 31, 49][facelet_index]] = format_color(*color);
             }
             for (index, facelet) in facelets.iter().enumerate() {
                 if [0, 3, 6, 45, 48, 51].contains(&index) {
@@ -476,8 +453,27 @@ pub mod cube {
                     let remaining_moves = search.max_moves - depth;
                     if phase_2_cube.heuristic() <= remaining_moves
                         && !search.banned.contains(&phase_2_cube)
-                        && let Some(solution) = ida_star_phase_2(&mut phase_2_cube, remaining_moves)
+                        && let Some(mut solution) = ida_star_phase_2(
+                            &mut phase_2_cube,
+                            remaining_moves,
+                            if let Some(mv) = search.path.last() {
+                                Some(mv.face())
+                            } else {
+                                None
+                            },
+                        )
                     {
+                        if let Some(phase_1_last_move) = search.path.last() {
+                            if let Some(phase_2_first_move) = solution.first() {
+                                if phase_1_last_move.face() == phase_2_first_move.face() {
+                                    solution[0] = Move::new(
+                                        solution[0].face(),
+                                        phase_1_last_move.direction().inverse(),
+                                    );
+                                    search.path.pop();
+                                }
+                            }
+                        }
                         search.path.extend(solution);
                         return true;
                     }
@@ -508,7 +504,11 @@ pub mod cube {
                 false
             }
 
-            fn ida_star_phase_2(state: &mut Phase2, max_depth: u8) -> Option<Vec<Move>> {
+            fn ida_star_phase_2(
+                state: &mut Phase2,
+                max_depth: u8,
+                phase_1_ending_face: Option<Face>,
+            ) -> Option<Vec<Move>> {
                 let mut search = Phase2Search {
                     max_depth,
                     threshold: state.heuristic(),
@@ -517,7 +517,7 @@ pub mod cube {
                 };
                 loop {
                     search.min_exceeded = u8::MAX;
-                    if search_phase_2(state, 0, None, None, &mut search) {
+                    if search_phase_2(state, 0, None, None, &mut search, phase_1_ending_face) {
                         return Some(search.path.clone());
                     } else if search.min_exceeded == u8::MAX || search.min_exceeded > max_depth {
                         return None;
@@ -534,8 +534,21 @@ pub mod cube {
                 previous_face: Option<Face>,
                 previous_previous_face: Option<Face>,
                 search: &mut Phase2Search,
+                phase_1_ending_face: Option<Face>,
             ) -> bool {
-                if depth == search.max_depth && !state.is_goal() {
+                if (depth
+                    - if let Some(first_move) = search.path.first() {
+                        (if let Some(face) = phase_1_ending_face {
+                            face == first_move.face()
+                        } else {
+                            false
+                        }) as u8
+                    } else {
+                        0
+                    })
+                    == search.max_depth
+                    && !state.is_goal()
+                {
                     return false;
                 }
                 let f = depth + state.heuristic();
@@ -561,6 +574,7 @@ pub mod cube {
                         Some(current_move.face()),
                         previous_face,
                         search,
+                        phase_1_ending_face,
                     ) {
                         return true;
                     } else {
